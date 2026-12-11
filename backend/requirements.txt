@@ -1,0 +1,3 @@
+﻿# Dependencies will be added after Python 3.14 compatibility checks.
+fastapi==0.167.0
+uvicorn==0.56.0
