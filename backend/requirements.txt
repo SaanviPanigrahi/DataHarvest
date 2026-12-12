@@ -1,3 +1,5 @@
-﻿# Dependencies will be added after Python 3.14 compatibility checks.
-fastapi==0.167.0
+﻿fastapi==0.167.0
 uvicorn==0.56.0
+httpx==0.29.0
+beautifulsoup4==4.15.0
+pytest==9.2.0
