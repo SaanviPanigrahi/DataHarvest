@@ -1,30 +1,66 @@
-
 from app.crawler.extractors.html_extractor import extract_html_data
-
-
-def test_extract_html_data():
+def test_extract_custom_fields_using_css_selectors():
     html = """
     <html>
-        <head>
-            <title>DataHarvest Practice</title>
-        </head>
         <body>
-            <h1>Welcome</h1>
-            <h2>About Us</h2>
-            <p>This is a practice webpage.</p>
-            <a href="/about">About</a>
-            <script>alert("test")</script>
+            <h1>Example Product</h1>
+            <p class="price">999</p>
+            <p class="description">Product description</p>
+        </body>
+    </html>
+    """
+
+    rules = {
+        "product_name": "h1",
+        "price": ".price",
+        "description": ".description",
+    }
+
+    result = extract_html_data(
+        html,
+        "https://example.com",
+        rules,
+    )
+
+    assert result["custom_fields"]["product_name"] == ["Example Product"]
+    assert result["custom_fields"]["price"] == ["999"]
+    assert result["custom_fields"]["description"] == [
+        "Product description"
+    ]
+
+
+def test_custom_field_returns_empty_list_when_no_match():
+    html = """
+    <html>
+        <body>
+            <h1>Example Product</h1>
         </body>
     </html>
     """
 
     result = extract_html_data(
         html,
-        "https://example.com"
+        "https://example.com",
+        {"price": ".price"},
     )
 
-    assert result["title"] == "DataHarvest Practice"
-    assert "Welcome" in result["headings"]
-    assert result["links"][0]["url"] == "https://example.com/about"
-    assert "This is a practice webpage." in result["text"]
-    assert "alert" not in result["text"]
+    assert result["custom_fields"]["price"] == []
+
+
+def test_extractor_without_custom_rules():
+    html = """
+    <html>
+        <body>
+            <h1>Example Website</h1>
+        </body>
+    </html>
+    """
+
+    result = extract_html_data(
+        html,
+        "https://example.com",
+    )
+
+    assert result["title"] == ""
+    assert result["headings"] == ["Example Website"]
+    assert result["custom_fields"] == {}

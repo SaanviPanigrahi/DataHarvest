@@ -84,3 +84,42 @@ def test_crawl_page_stops_when_url_validation_fails(monkeypatch):
 
     with pytest.raises(ValueError):
         crawler_service.crawl_page("invalid-url")
+
+def test_crawl_page_with_custom_extraction_rules(monkeypatch):
+    monkeypatch.setattr(
+        crawler_service,
+        "validate_url",
+        lambda url: None,
+    )
+
+    monkeypatch.setattr(
+        crawler_service,
+        "check_robots_allowed",
+        lambda url: True,
+    )
+
+    monkeypatch.setattr(
+        crawler_service,
+        "fetch_html",
+        lambda url: """
+            <html>
+                <body>
+                    <h1>Example Product</h1>
+                    <p class="price">999</p>
+                </body>
+            </html>
+        """,
+    )
+
+    rules = {
+        "product_name": "h1",
+        "price": ".price",
+    }
+
+    result = crawler_service.crawl_page(
+        "https://example.com",
+        rules,
+    )
+
+    assert result["custom_fields"]["product_name"] == ["Example Product"]
+    assert result["custom_fields"]["price"] == ["999"]
