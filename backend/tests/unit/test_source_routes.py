@@ -1,21 +1,45 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.api.v1 import source_routes
+from app.db.database import Base
+from app.models.source import Source
 
 
 @pytest.fixture
-def client():
-    source_routes.sources.clear()
-    source_routes.next_source_id = 1
+def client(monkeypatch):
+    # Create a separate temporary SQLite database for testing.
+    test_engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    TestSessionLocal = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=test_engine,
+    )
+
+    Base.metadata.create_all(bind=test_engine)
+
+    # Make the API use the temporary test database.
+    monkeypatch.setattr(
+        source_routes,
+        "SessionLocal",
+        TestSessionLocal,
+    )
 
     with TestClient(app) as test_client:
         yield test_client
 
-    source_routes.sources.clear()
-    source_routes.next_source_id = 1
+    Base.metadata.drop_all(bind=test_engine)
+    test_engine.dispose()
 
 
 def sample_source():
@@ -97,6 +121,8 @@ def test_crawl_registered_source_successfully(client, monkeypatch):
         return {
             "url": url,
             "title": "Example Product",
+            "headings": [],
+            "links": [],
             "custom_fields": {
                 "title": ["Example Product"],
                 "price": ["999"],
@@ -117,13 +143,6 @@ def test_crawl_registered_source_successfully(client, monkeypatch):
             },
         }
 
-    class FakeDatabaseSession:
-        def close(self):
-            pass
-
-        def rollback(self):
-            pass
-
     monkeypatch.setattr(
         source_routes,
         "crawl_page",
@@ -134,12 +153,6 @@ def test_crawl_registered_source_successfully(client, monkeypatch):
         source_routes,
         "save_snapshot",
         fake_save_snapshot,
-    )
-
-    monkeypatch.setattr(
-        source_routes,
-        "SessionLocal",
-        FakeDatabaseSession,
     )
 
     client.post(
@@ -171,24 +184,13 @@ def test_crawl_snapshot_database_failure_returns_500(
         return {
             "url": url,
             "title": "Example Product",
+            "headings": [],
+            "links": [],
             "custom_fields": {},
         }
 
     def fake_save_snapshot(db, source_url, extracted_data):
         raise RuntimeError("Database unavailable")
-
-    class FakeDatabaseSession:
-        def __init__(self):
-            self.rollback_called = False
-            self.close_called = False
-
-        def close(self):
-            self.close_called = True
-
-        def rollback(self):
-            self.rollback_called = True
-
-    fake_db = FakeDatabaseSession()
 
     monkeypatch.setattr(
         source_routes,
@@ -202,12 +204,6 @@ def test_crawl_snapshot_database_failure_returns_500(
         fake_save_snapshot,
     )
 
-    monkeypatch.setattr(
-        source_routes,
-        "SessionLocal",
-        lambda: fake_db,
-    )
-
     client.post(
         "/api/v1/sources/",
         json=sample_source(),
@@ -219,9 +215,6 @@ def test_crawl_snapshot_database_failure_returns_500(
     assert response.json()["detail"] == (
         "Failed to save crawl snapshot."
     )
-
-    assert fake_db.rollback_called is True
-    assert fake_db.close_called is True
 
 
 def test_crawl_unknown_source_returns_404(client):
@@ -237,7 +230,15 @@ def test_crawl_inactive_source_returns_400(client):
         json=sample_source(),
     )
 
-    source_routes.sources[0]["is_active"] = False
+    # Update the source directly in the temporary test database.
+    db = source_routes.SessionLocal()
+
+    try:
+        source = db.query(Source).filter(Source.id == 1).first()
+        source.is_active = False
+        db.commit()
+    finally:
+        db.close()
 
     response = client.post("/api/v1/sources/1/crawl")
 
@@ -250,7 +251,9 @@ def test_crawl_inactive_source_returns_400(client):
 def test_crawl_blocked_source_returns_403(client, monkeypatch):
 
     def blocked_crawl(url, extraction_rules):
-        raise PermissionError("Crawling is blocked by robots.txt.")
+        raise PermissionError(
+            "Crawling is blocked by robots.txt."
+        )
 
     monkeypatch.setattr(
         source_routes,

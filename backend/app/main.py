@@ -3,11 +3,20 @@ from fastapi import FastAPI
 
 from app.api.v1.source_routes import router as source_router
 
+# Import models so SQLAlchemy registers their database tables.
+from app.models.crawl_snapshot import CrawlSnapshot
+from app.models.source import Source
+
+from app.db.database import Base, engine
+
 app = FastAPI(
     title="DataHarvest API",
     description="Web Data Extraction and Enrichment Platform",
     version="0.1.0",
 )
+
+# Create database tables if they do not already exist.
+Base.metadata.create_all(bind=engine)
 
 # Register API routers.
 app.include_router(
