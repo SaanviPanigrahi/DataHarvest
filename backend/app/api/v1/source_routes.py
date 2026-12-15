@@ -6,6 +6,8 @@ from app.crawler.crawler_service import crawl_page
 from app.db.database import SessionLocal
 from app.processing.snapshot_service import save_snapshot
 from app.processing.data_quality import validate_data
+from app.processing.data_enrichment import enrich_extracted_data
+from app.processing.deduplication import remove_duplicate_records
 
 router = APIRouter(
     prefix="/sources",
@@ -71,7 +73,7 @@ def crawl_registered_source(source_id: int):
         )
 
     try:
-        result = crawl_page(
+        extracted_data = crawl_page(
             source["base_url"],
             source["extraction_rules"],
         )
@@ -88,7 +90,25 @@ def crawl_registered_source(source_id: int):
             detail=str(error),
         ) from error
 
-    # Validate the extracted webpage data.
+    # Step 1: Clean and enrich extracted data.
+    enriched_data = enrich_extracted_data(extracted_data)
+
+    # Step 2: Detect duplicate links.
+    link_deduplication = remove_duplicate_records(
+        enriched_data.get("links", []),
+        unique_fields=["url"],
+    )
+
+    # Use the unique links in the final extracted data.
+    enriched_data["links"] = link_deduplication["unique_records"]
+
+    deduplication_report = {
+        "total_links": link_deduplication["total_records"],
+        "unique_links": link_deduplication["unique_count"],
+        "duplicate_links_removed": link_deduplication["duplicate_count"],
+    }
+
+    # Step 3: Validate enriched and deduplicated data.
     quality_rules = {
         "title": {
             "required": True,
@@ -110,18 +130,18 @@ def crawl_registered_source(source_id: int):
     }
 
     quality_report = validate_data(
-        data=result,
+        data=enriched_data,
         rules=quality_rules,
     )
 
-    # Save the original extracted data, even if validation fails.
+    # Step 4: Save processed data as a PostgreSQL snapshot.
     db = SessionLocal()
 
     try:
         snapshot_result = save_snapshot(
             db=db,
             source_url=source["base_url"],
-            extracted_data=result,
+            extracted_data=enriched_data,
         )
 
     except Exception as error:
@@ -138,7 +158,8 @@ def crawl_registered_source(source_id: int):
         "message": "Website crawled successfully.",
         "source_id": source_id,
         "source_name": source["name"],
-        "data": result,
+        "data": enriched_data,
         "data_quality": quality_report,
+        "deduplication": deduplication_report,
         "snapshot": snapshot_result,
     }
