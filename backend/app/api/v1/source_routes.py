@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.schemas.source_schema import SourceCreate
+from app.schemas.source_schema import SourceCreate, SourceUpdate
 from app.crawler.crawler_service import crawl_page
 from app.db.database import SessionLocal
 from app.models.source import Source
@@ -12,12 +12,14 @@ from app.processing.data_quality import validate_data
 from app.processing.data_enrichment import enrich_extracted_data
 from app.processing.deduplication import remove_duplicate_records
 
+
 router = APIRouter(
     prefix="/sources",
     tags=["Sources"],
 )
 
 
+# 1. Register a new website source.
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def register_source(source: SourceCreate):
     db: Session = SessionLocal()
@@ -73,6 +75,7 @@ def register_source(source: SourceCreate):
         db.close()
 
 
+# 2. List all registered website sources.
 @router.get("/")
 def list_sources():
     db: Session = SessionLocal()
@@ -103,6 +106,220 @@ def list_sources():
         db.close()
 
 
+# 3. Get one registered source using its ID.
+@router.get("/{source_id}")
+def get_source(source_id: int):
+    db: Session = SessionLocal()
+
+    try:
+        source = db.query(Source).filter(
+            Source.id == source_id
+        ).first()
+
+        if source is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Website source not found.",
+            )
+
+        return {
+            "source": {
+                "id": source.id,
+                "name": source.name,
+                "base_url": source.base_url,
+                "description": source.description,
+                "extraction_rules": source.extraction_rules,
+                "is_active": source.is_active,
+            }
+        }
+
+    finally:
+        db.close()
+
+
+# 4. Update an existing website source.
+@router.put("/{source_id}")
+def update_source(source_id: int, source_data: SourceUpdate):
+    db: Session = SessionLocal()
+
+    try:
+        source = db.query(Source).filter(
+            Source.id == source_id
+        ).first()
+
+        if source is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Website source not found.",
+            )
+
+        update_data = source_data.model_dump(
+            exclude_unset=True
+        )
+
+        if update_data.get("name") is not None:
+            existing_source = (
+                db.query(Source)
+                .filter(
+                    Source.name.ilike(update_data["name"]),
+                    Source.id != source_id,
+                )
+                .first()
+            )
+
+            if existing_source:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="A source with this name already exists.",
+                )
+
+        for field, value in update_data.items():
+            if value is None:
+                continue
+
+            if field == "base_url":
+                value = str(value)
+
+            setattr(source, field, value)
+
+        db.commit()
+        db.refresh(source)
+
+        return {
+            "message": "Website source updated successfully.",
+            "source": {
+                "id": source.id,
+                "name": source.name,
+                "base_url": source.base_url,
+                "description": source.description,
+                "extraction_rules": source.extraction_rules,
+                "is_active": source.is_active,
+            },
+        }
+
+    except HTTPException:
+        raise
+
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A source with this name already exists.",
+        ) from error
+
+    finally:
+        db.close()
+
+
+# 5. Activate a registered website source.
+@router.patch("/{source_id}/activate")
+def activate_source(source_id: int):
+    db: Session = SessionLocal()
+
+    try:
+        source = db.query(Source).filter(
+            Source.id == source_id
+        ).first()
+
+        if source is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Website source not found.",
+            )
+
+        if source.is_active:
+            return {
+                "message": "Website source is already active.",
+                "source_id": source.id,
+                "is_active": True,
+            }
+
+        source.is_active = True
+
+        db.commit()
+        db.refresh(source)
+
+        return {
+            "message": "Website source activated successfully.",
+            "source_id": source.id,
+            "is_active": source.is_active,
+        }
+
+    finally:
+        db.close()
+
+
+# 6. Deactivate a registered website source.
+@router.patch("/{source_id}/deactivate")
+def deactivate_source(source_id: int):
+    db: Session = SessionLocal()
+
+    try:
+        source = db.query(Source).filter(
+            Source.id == source_id
+        ).first()
+
+        if source is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Website source not found.",
+            )
+
+        if not source.is_active:
+            return {
+                "message": "Website source is already inactive.",
+                "source_id": source.id,
+                "is_active": False,
+            }
+
+        source.is_active = False
+
+        db.commit()
+        db.refresh(source)
+
+        return {
+            "message": "Website source deactivated successfully.",
+            "source_id": source.id,
+            "is_active": source.is_active,
+        }
+
+    finally:
+        db.close()
+
+
+# 7. Delete a registered website source.
+@router.delete("/{source_id}")
+def delete_source(source_id: int):
+    db: Session = SessionLocal()
+
+    try:
+        source = db.query(Source).filter(
+            Source.id == source_id
+        ).first()
+
+        if source is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Website source not found.",
+            )
+
+        db.delete(source)
+        db.commit()
+
+        return {
+            "message": "Website source deleted successfully.",
+            "source_id": source_id,
+        }
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+
+# 8. Crawl a registered website source.
 @router.post("/{source_id}/crawl")
 def crawl_registered_source(source_id: int):
     db: Session = SessionLocal()
@@ -192,7 +409,7 @@ def crawl_registered_source(source_id: int):
         rules=quality_rules,
     )
 
-    # Step 4: Save the processed data as a snapshot.
+    # Step 4: Save processed data as a snapshot.
     snapshot_db: Session = SessionLocal()
 
     try:

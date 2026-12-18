@@ -116,7 +116,6 @@ def test_invalid_source_data_is_rejected(client):
 
 
 def test_crawl_registered_source_successfully(client, monkeypatch):
-
     def fake_crawl_page(url, extraction_rules):
         return {
             "url": url,
@@ -179,7 +178,6 @@ def test_crawl_snapshot_database_failure_returns_500(
     client,
     monkeypatch,
 ):
-
     def fake_crawl_page(url, extraction_rules):
         return {
             "url": url,
@@ -249,7 +247,6 @@ def test_crawl_inactive_source_returns_400(client):
 
 
 def test_crawl_blocked_source_returns_403(client, monkeypatch):
-
     def blocked_crawl(url, extraction_rules):
         raise PermissionError(
             "Crawling is blocked by robots.txt."
@@ -271,4 +268,210 @@ def test_crawl_blocked_source_returns_403(client, monkeypatch):
     assert response.status_code == 403
     assert response.json()["detail"] == (
         "Crawling is blocked by robots.txt."
+    )
+
+
+def test_get_registered_source_successfully(client):
+    # First, register a website.
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    # Retrieve the website using its ID.
+    response = client.get("/api/v1/sources/1")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["source"]["id"] == 1
+    assert data["source"]["name"] == "Example Website"
+    assert data["source"]["base_url"] == "https://example.com/"
+    assert data["source"]["is_active"] is True
+
+
+def test_get_unknown_source_returns_404(client):
+    response = client.get("/api/v1/sources/999")
+
+    assert response.status_code == 404
+
+    assert response.json()["detail"] == (
+        "Website source not found."
+    )
+
+
+def test_update_source_successfully(client):
+    # Register a website.
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    # Update only its description.
+    response = client.put(
+        "/api/v1/sources/1",
+        json={
+            "description": "Updated website description"
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["message"] == (
+        "Website source updated successfully."
+    )
+
+    assert data["source"]["id"] == 1
+    assert data["source"]["name"] == "Example Website"
+    assert data["source"]["description"] == (
+        "Updated website description"
+    )
+
+
+def test_update_unknown_source_returns_404(client):
+    response = client.put(
+        "/api/v1/sources/999",
+        json={
+            "description": "Updated description"
+        },
+    )
+
+    assert response.status_code == 404
+
+    assert response.json()["detail"] == (
+        "Website source not found."
+    )
+
+
+def test_update_source_with_duplicate_name_returns_409(client):
+    # Register the first website.
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    # Register a second website.
+    second_source = sample_source()
+    second_source["name"] = "Second Website"
+
+    client.post(
+        "/api/v1/sources/",
+        json=second_source,
+    )
+
+    # Try changing the second website's name
+    # to the first website's name.
+    response = client.put(
+        "/api/v1/sources/2",
+        json={
+            "name": "Example Website"
+        },
+    )
+
+    assert response.status_code == 409
+
+    assert response.json()["detail"] == (
+        "A source with this name already exists."
+    )
+
+
+def test_deactivate_source_successfully(client):
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    response = client.patch(
+        "/api/v1/sources/1/deactivate"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["is_active"] is False
+    assert response.json()["message"] == (
+        "Website source deactivated successfully."
+    )
+
+
+def test_activate_source_successfully(client):
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    # First deactivate the source.
+    client.patch(
+        "/api/v1/sources/1/deactivate"
+    )
+
+    # Then activate it again.
+    response = client.patch(
+        "/api/v1/sources/1/activate"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["is_active"] is True
+    assert response.json()["message"] == (
+        "Website source activated successfully."
+    )
+
+
+def test_deactivate_unknown_source_returns_404(client):
+    response = client.patch(
+        "/api/v1/sources/999/deactivate"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Website source not found."
+    )
+
+
+def test_activate_unknown_source_returns_404(client):
+    response = client.patch(
+        "/api/v1/sources/999/activate"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Website source not found."
+    )
+
+
+def test_delete_source_successfully(client):
+    # First, register a website.
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    # Delete the registered website.
+    response = client.delete("/api/v1/sources/1")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["message"] == (
+        "Website source deleted successfully."
+    )
+    assert data["source_id"] == 1
+
+    # Confirm that the deleted source can no longer be retrieved.
+    get_response = client.get("/api/v1/sources/1")
+
+    assert get_response.status_code == 404
+    assert get_response.json()["detail"] == (
+        "Website source not found."
+    )
+
+
+def test_delete_unknown_source_returns_404(client):
+    response = client.delete("/api/v1/sources/999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Website source not found."
     )
