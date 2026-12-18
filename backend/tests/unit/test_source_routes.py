@@ -168,10 +168,101 @@ def test_crawl_registered_source_successfully(client, monkeypatch):
     assert data["source_id"] == 1
     assert data["source_name"] == "Example Website"
     assert data["data"]["custom_fields"]["price"] == ["999"]
+    assert data["crawling_mode"] == "static"
 
     assert data["snapshot"]["snapshot_id"] == 1
     assert data["snapshot"]["fingerprint"] == "a" * 64
     assert data["snapshot"]["changes"]["has_changes"] is True
+
+
+def test_crawl_using_dynamic_mode(client, monkeypatch):
+    def fake_crawl_page(url, extraction_rules, mode="static"):
+        assert mode == "dynamic"
+
+        return {
+            "url": url,
+            "title": "Dynamic Example Product",
+            "headings": ["Dynamic Product"],
+            "links": [],
+            "custom_fields": {
+                "title": ["Dynamic Example Product"],
+            },
+        }
+
+    def fake_save_snapshot(db, source_url, extracted_data):
+        return {
+            "snapshot_id": 2,
+            "source_url": source_url,
+            "fingerprint": "b" * 64,
+            "changes": {
+                "has_changes": True,
+                "added": extracted_data,
+                "updated": {},
+                "removed": {},
+                "unchanged": {},
+            },
+        }
+
+    monkeypatch.setattr(
+        source_routes,
+        "crawl_page",
+        fake_crawl_page,
+    )
+
+    monkeypatch.setattr(
+        source_routes,
+        "save_snapshot",
+        fake_save_snapshot,
+    )
+
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    response = client.post(
+        "/api/v1/sources/1/crawl?mode=dynamic"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["source_id"] == 1
+    assert data["crawling_mode"] == "dynamic"
+    assert data["data"]["title"] == "Dynamic Example Product"
+    assert data["snapshot"]["snapshot_id"] == 2
+
+
+def test_invalid_crawling_mode_returns_400(client, monkeypatch):
+    crawl_called = False
+
+    def fake_crawl_page(url, extraction_rules, mode="static"):
+        nonlocal crawl_called
+        crawl_called = True
+        return {}
+
+    monkeypatch.setattr(
+        source_routes,
+        "crawl_page",
+        fake_crawl_page,
+    )
+
+    client.post(
+        "/api/v1/sources/",
+        json=sample_source(),
+    )
+
+    response = client.post(
+        "/api/v1/sources/1/crawl?mode=invalid"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Invalid crawling mode. Choose 'static' or 'dynamic'."
+    )
+
+    assert crawl_called is False
 
 
 def test_crawl_snapshot_database_failure_returns_500(

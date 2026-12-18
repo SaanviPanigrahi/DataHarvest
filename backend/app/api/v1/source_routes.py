@@ -321,7 +321,17 @@ def delete_source(source_id: int):
 
 # 8. Crawl a registered website source.
 @router.post("/{source_id}/crawl")
-def crawl_registered_source(source_id: int):
+def crawl_registered_source(
+    source_id: int,
+    mode: str = "static",
+):
+    # Validate the requested crawling mode.
+    if mode not in ("static", "dynamic"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid crawling mode. Choose 'static' or 'dynamic'.",
+        )
+
     db: Session = SessionLocal()
 
     try:
@@ -348,11 +358,19 @@ def crawl_registered_source(source_id: int):
     finally:
         db.close()
 
+    # Select static or dynamic crawling.
     try:
-        extracted_data = crawl_page(
-            source_url,
-            extraction_rules,
-        )
+        if mode == "static":
+            extracted_data = crawl_page(
+                source_url,
+                extraction_rules,
+            )
+        else:
+            extracted_data = crawl_page(
+                source_url,
+                extraction_rules,
+                mode="dynamic",
+            )
 
     except PermissionError as error:
         raise HTTPException(
@@ -433,6 +451,7 @@ def crawl_registered_source(source_id: int):
         "message": "Website crawled successfully.",
         "source_id": source_id,
         "source_name": source_name,
+        "crawling_mode": mode,
         "data": enriched_data,
         "data_quality": quality_report,
         "deduplication": deduplication_report,
