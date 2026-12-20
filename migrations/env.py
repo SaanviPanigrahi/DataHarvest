@@ -22,6 +22,7 @@ from app.db.database import Base, engine
 from app.models.source import Source
 from app.models.crawl_snapshot import CrawlSnapshot
 from app.models.crawl_schedule import CrawlSchedule
+from app.models.backfill_job import BackfillJob
 
 
 config = context.config

@@ -3,11 +3,13 @@ from fastapi import FastAPI
 
 from app.api.v1.source_routes import router as source_router
 from app.api.v1.schedule_routes import router as schedule_router
+from app.api.v1.backfill_routes import router as backfill_router
 
 # Import models so SQLAlchemy registers their database tables.
 from app.models.crawl_snapshot import CrawlSnapshot
 from app.models.source import Source
 from app.models.crawl_schedule import CrawlSchedule
+from app.models.backfill_job import BackfillJob
 
 from app.db.database import Base, engine
 
@@ -28,6 +30,11 @@ app.include_router(
 
 app.include_router(
     schedule_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    backfill_router,
     prefix="/api/v1",
 )
 
