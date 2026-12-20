@@ -8,12 +8,12 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.api.v1 import source_routes
+from app.core.security import verify_api_key
 from app.db.database import Base, get_db
 
 
 @pytest.fixture
 def client(monkeypatch):
-    # Create a separate temporary SQLite database.
     test_engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -28,14 +28,12 @@ def client(monkeypatch):
 
     Base.metadata.create_all(bind=test_engine)
 
-    # Make the source API use the temporary database.
     monkeypatch.setattr(
         source_routes,
         "SessionLocal",
         TestSessionLocal,
     )
 
-    # Make the schedule API use the same temporary database.
     def override_get_db():
         db = TestSessionLocal()
         try:
@@ -44,14 +42,17 @@ def client(monkeypatch):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[verify_api_key] = (
+        lambda: "dataharvest-test-key"
+    )
 
-    with TestClient(app) as test_client:
-        yield test_client
-
-    app.dependency_overrides.pop(get_db, None)
-
-    Base.metadata.drop_all(bind=test_engine)
-    test_engine.dispose()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=test_engine)
+        test_engine.dispose()
 
 
 def sample_source():

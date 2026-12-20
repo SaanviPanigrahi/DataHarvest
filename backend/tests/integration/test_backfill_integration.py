@@ -12,11 +12,16 @@ from app.main import app
 from app.api.v1 import backfill_routes
 from app.api.v1 import source_routes
 from app.db.database import Base
+from app.core.security import verify_api_key
+
+
+# Safe test-only API key. Never use your real production key here.
+TEST_API_KEY = "dataharvest-integration-test-key"
 
 
 @pytest.fixture
 def client(monkeypatch):
-    """Create a temporary database and API client."""
+    """Create a temporary database and authenticated API client."""
 
     test_engine = create_engine(
         "sqlite://",
@@ -49,6 +54,11 @@ def client(monkeypatch):
     # Make backfill routes use the same temporary database.
     app.dependency_overrides[backfill_routes.get_db] = override_get_db
 
+    # Override authentication only during automated tests.
+    app.dependency_overrides[verify_api_key] = (
+        lambda: TEST_API_KEY
+    )
+
     try:
         with TestClient(app) as test_client:
             yield test_client
@@ -56,7 +66,6 @@ def client(monkeypatch):
         app.dependency_overrides.clear()
         Base.metadata.drop_all(bind=test_engine)
         test_engine.dispose()
-
 
 
 def sample_source():
@@ -76,7 +85,6 @@ def register_source(client):
         json=sample_source(),
     )
 
-    
     assert response.status_code == 201, response.text
 
     return response.json()["source"]["id"]

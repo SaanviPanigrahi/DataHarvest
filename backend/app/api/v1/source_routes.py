@@ -1,8 +1,9 @@
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import verify_api_key
 from app.schemas.source_schema import SourceCreate, SourceUpdate
 from app.crawler.crawler_service import crawl_page
 from app.db.database import SessionLocal
@@ -13,9 +14,11 @@ from app.processing.data_enrichment import enrich_extracted_data
 from app.processing.deduplication import remove_duplicate_records
 
 
+# Create the Sources router and protect all its endpoints.
 router = APIRouter(
     prefix="/sources",
     tags=["Sources"],
+    dependencies=[Depends(verify_api_key)],
 )
 
 

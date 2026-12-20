@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.security import verify_api_key
 from app.db.database import get_db
 from app.models.backfill_job import BackfillJob
 from app.schemas.backfill_schema import (
@@ -14,9 +15,11 @@ from app.services.backfill_service import (
 )
 
 
+# Protect all Backfill Management endpoints with API-key authentication.
 router = APIRouter(
     prefix="/backfills",
     tags=["Backfill Management"],
+    dependencies=[Depends(verify_api_key)],
 )
 
 

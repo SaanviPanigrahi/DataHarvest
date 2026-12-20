@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.api.v1 import source_routes
+from app.core.security import verify_api_key
 from app.db.database import Base
 from app.models.source import Source
 
@@ -35,11 +36,18 @@ def client(monkeypatch):
         TestSessionLocal,
     )
 
-    with TestClient(app) as test_client:
-        yield test_client
+    # Bypass API-key verification only during automated tests.
+    app.dependency_overrides[verify_api_key] = (
+        lambda: "dataharvest-test-key"
+    )
 
-    Base.metadata.drop_all(bind=test_engine)
-    test_engine.dispose()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=test_engine)
+        test_engine.dispose()
 
 
 def sample_source():

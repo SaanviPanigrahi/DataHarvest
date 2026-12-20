@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.security import verify_api_key
 from app.db.database import get_db
 from app.models.crawl_schedule import CrawlSchedule
 from app.schemas.schedule_schema import (
@@ -18,12 +19,15 @@ from app.scheduler.schedule_manager import (
 )
 
 
+# Create the Crawl Schedules router and protect all endpoints.
 router = APIRouter(
     prefix="/schedules",
     tags=["Crawl Schedules"],
+    dependencies=[Depends(verify_api_key)],
 )
 
 
+# 1. Create a new crawl schedule.
 @router.post(
     "/",
     response_model=ScheduleResponse,
@@ -48,6 +52,7 @@ def create_new_schedule(
         )
 
 
+# 2. Get all crawl schedules.
 @router.get(
     "/",
     response_model=list[ScheduleResponse],
@@ -55,11 +60,14 @@ def create_new_schedule(
 def get_all_schedules(
     db: Session = Depends(get_db),
 ):
-    return db.query(CrawlSchedule).order_by(
-        CrawlSchedule.id.asc()
-    ).all()
+    return (
+        db.query(CrawlSchedule)
+        .order_by(CrawlSchedule.id.asc())
+        .all()
+    )
 
 
+# 3. Get one crawl schedule using its ID.
 @router.get(
     "/{schedule_id}",
     response_model=ScheduleResponse,
@@ -83,6 +91,7 @@ def get_schedule(
     return schedule
 
 
+# 4. Update an existing crawl schedule.
 @router.put(
     "/{schedule_id}",
     response_model=ScheduleResponse,
@@ -102,13 +111,16 @@ def update_existing_schedule(
 
     except ValueError as error:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND
-            if str(error) == "Schedule not found."
-            else status.HTTP_400_BAD_REQUEST,
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+                if str(error) == "Schedule not found."
+                else status.HTTP_400_BAD_REQUEST
+            ),
             detail=str(error),
         )
 
 
+# 5. Pause an existing crawl schedule.
 @router.patch(
     "/{schedule_id}/pause",
     response_model=ScheduleResponse,
@@ -130,6 +142,7 @@ def pause_existing_schedule(
         )
 
 
+# 6. Resume a paused crawl schedule.
 @router.patch(
     "/{schedule_id}/resume",
     response_model=ScheduleResponse,
@@ -151,6 +164,7 @@ def resume_existing_schedule(
         )
 
 
+# 7. Delete an existing crawl schedule.
 @router.delete(
     "/{schedule_id}",
 )
