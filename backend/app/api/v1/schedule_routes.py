@@ -1,8 +1,9 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.security import verify_api_key
+from app.core.rate_limiter import limiter
 from app.db.database import get_db
 from app.models.crawl_schedule import CrawlSchedule
 from app.schemas.schedule_schema import (
@@ -33,7 +34,9 @@ router = APIRouter(
     response_model=ScheduleResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("10/minute")
 def create_new_schedule(
+    request: Request,
     schedule_data: ScheduleCreate,
     db: Session = Depends(get_db),
 ):
@@ -57,7 +60,9 @@ def create_new_schedule(
     "/",
     response_model=list[ScheduleResponse],
 )
+@limiter.limit("10/minute")
 def get_all_schedules(
+    request: Request,
     db: Session = Depends(get_db),
 ):
     return (
@@ -72,7 +77,9 @@ def get_all_schedules(
     "/{schedule_id}",
     response_model=ScheduleResponse,
 )
+@limiter.limit("10/minute")
 def get_schedule(
+    request: Request,
     schedule_id: int,
     db: Session = Depends(get_db),
 ):
@@ -96,7 +103,9 @@ def get_schedule(
     "/{schedule_id}",
     response_model=ScheduleResponse,
 )
+@limiter.limit("10/minute")
 def update_existing_schedule(
+    request: Request,
     schedule_id: int,
     schedule_data: ScheduleUpdate,
     db: Session = Depends(get_db),
@@ -111,7 +120,7 @@ def update_existing_schedule(
 
     except ValueError as error:
         raise HTTPException(
-            status_code=(
+            status=(
                 status.HTTP_404_NOT_FOUND
                 if str(error) == "Schedule not found."
                 else status.HTTP_400_BAD_REQUEST
@@ -125,7 +134,9 @@ def update_existing_schedule(
     "/{schedule_id}/pause",
     response_model=ScheduleResponse,
 )
+@limiter.limit("10/minute")
 def pause_existing_schedule(
+    request: Request,
     schedule_id: int,
     db: Session = Depends(get_db),
 ):
@@ -147,7 +158,9 @@ def pause_existing_schedule(
     "/{schedule_id}/resume",
     response_model=ScheduleResponse,
 )
+@limiter.limit("10/minute")
 def resume_existing_schedule(
+    request: Request,
     schedule_id: int,
     db: Session = Depends(get_db),
 ):
@@ -168,7 +181,9 @@ def resume_existing_schedule(
 @router.delete(
     "/{schedule_id}",
 )
+@limiter.limit("10/minute")
 def delete_existing_schedule(
+    request: Request,
     schedule_id: int,
     db: Session = Depends(get_db),
 ):

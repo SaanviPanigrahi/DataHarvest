@@ -1,5 +1,10 @@
 ﻿
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+
+from app.core.rate_limiter import limiter
 
 from app.api.v1.source_routes import router as source_router
 from app.api.v1.schedule_routes import router as schedule_router
@@ -15,10 +20,22 @@ from app.models.backfill_job import BackfillJob
 from app.db.database import Base, engine
 
 
+# Create the FastAPI application.
 app = FastAPI(
     title="DataHarvest API",
     description="Web Data Extraction and Enrichment Platform",
     version="0.1.0",
+)
+
+
+# Register the shared rate limiter.
+app.state.limiter = limiter
+
+app.add_middleware(SlowAPIMiddleware)
+
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler,
 )
 
 
@@ -27,35 +44,23 @@ Base.metadata.create_all(bind=engine)
 
 
 # Register API routers.
-app.include_router(
-    source_router,
-    prefix="/api/v1",
-)
-
-app.include_router(
-    schedule_router,
-    prefix="/api/v1",
-)
-
-app.include_router(
-    backfill_router,
-    prefix="/api/v1",
-)
-
-app.include_router(
-    dataset_router,
-    prefix="/api/v1",
-)
+app.include_router(source_router, prefix="/api/v1")
+app.include_router(schedule_router, prefix="/api/v1")
+app.include_router(backfill_router, prefix="/api/v1")
+app.include_router(dataset_router, prefix="/api/v1")
 
 
+# Home endpoint.
 @app.get("/")
-def home():
+@limiter.limit("10/minute")
+def home(request: Request):
     return {
         "message": "Welcome to DataHarvest API",
         "status": "running",
     }
 
 
+# Health check endpoint.
 @app.get("/health")
 def health_check():
     return {

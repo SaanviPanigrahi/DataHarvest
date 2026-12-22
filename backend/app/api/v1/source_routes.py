@@ -1,9 +1,10 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import verify_api_key
+from app.core.rate_limiter import limiter
 from app.schemas.source_schema import SourceCreate, SourceUpdate
 from app.crawler.crawler_service import crawl_page
 from app.db.database import SessionLocal
@@ -24,7 +25,8 @@ router = APIRouter(
 
 # 1. Register a new website source.
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def register_source(source: SourceCreate):
+@limiter.limit("10/minute")
+def register_source(request: Request, source: SourceCreate):
     db: Session = SessionLocal()
 
     try:
@@ -80,7 +82,8 @@ def register_source(source: SourceCreate):
 
 # 2. List all registered website sources.
 @router.get("/")
-def list_sources():
+@limiter.limit("10/minute")
+def list_sources(request: Request):
     db: Session = SessionLocal()
 
     try:
@@ -111,7 +114,8 @@ def list_sources():
 
 # 3. Get one registered source using its ID.
 @router.get("/{source_id}")
-def get_source(source_id: int):
+@limiter.limit("10/minute")
+def get_source(request: Request, source_id: int):
     db: Session = SessionLocal()
 
     try:
@@ -142,7 +146,12 @@ def get_source(source_id: int):
 
 # 4. Update an existing website source.
 @router.put("/{source_id}")
-def update_source(source_id: int, source_data: SourceUpdate):
+@limiter.limit("10/minute")
+def update_source(
+    request: Request,
+    source_id: int,
+    source_data: SourceUpdate,
+):
     db: Session = SessionLocal()
 
     try:
@@ -216,7 +225,8 @@ def update_source(source_id: int, source_data: SourceUpdate):
 
 # 5. Activate a registered website source.
 @router.patch("/{source_id}/activate")
-def activate_source(source_id: int):
+@limiter.limit("10/minute")
+def activate_source(request: Request, source_id: int):
     db: Session = SessionLocal()
 
     try:
@@ -254,7 +264,8 @@ def activate_source(source_id: int):
 
 # 6. Deactivate a registered website source.
 @router.patch("/{source_id}/deactivate")
-def deactivate_source(source_id: int):
+@limiter.limit("10/minute")
+def deactivate_source(request: Request, source_id: int):
     db: Session = SessionLocal()
 
     try:
@@ -292,7 +303,8 @@ def deactivate_source(source_id: int):
 
 # 7. Delete a registered website source.
 @router.delete("/{source_id}")
-def delete_source(source_id: int):
+@limiter.limit("10/minute")
+def delete_source(request: Request, source_id: int):
     db: Session = SessionLocal()
 
     try:
@@ -324,7 +336,9 @@ def delete_source(source_id: int):
 
 # 8. Crawl a registered website source.
 @router.post("/{source_id}/crawl")
+@limiter.limit("10/minute")
 def crawl_registered_source(
+    request: Request,
     source_id: int,
     mode: str = "static",
 ):

@@ -1,8 +1,9 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.security import verify_api_key
+from app.core.rate_limiter import limiter
 from app.db.database import get_db
 from app.models.backfill_job import BackfillJob
 from app.schemas.backfill_schema import (
@@ -23,12 +24,15 @@ router = APIRouter(
 )
 
 
+# 1. Create a new backfill job.
 @router.post(
     "/",
     response_model=BackfillResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("10/minute")
 def create_new_backfill(
+    request: Request,
     backfill_data: BackfillCreate,
     db: Session = Depends(get_db),
 ):
@@ -53,11 +57,14 @@ def create_new_backfill(
         )
 
 
+# 2. Get all backfill jobs.
 @router.get(
     "/",
     response_model=list[BackfillResponse],
 )
+@limiter.limit("10/minute")
 def get_all_backfill_jobs(
+    request: Request,
     db: Session = Depends(get_db),
 ):
     return (
@@ -67,11 +74,14 @@ def get_all_backfill_jobs(
     )
 
 
+# 3. Get one backfill job using its ID.
 @router.get(
     "/{job_id}",
     response_model=BackfillResponse,
 )
+@limiter.limit("10/minute")
 def get_backfill_job(
+    request: Request,
     job_id: int,
     db: Session = Depends(get_db),
 ):
@@ -90,11 +100,14 @@ def get_backfill_job(
     return job
 
 
+# 4. Execute an existing backfill job.
 @router.post(
     "/{job_id}/execute",
     response_model=BackfillResponse,
 )
+@limiter.limit("10/minute")
 def execute_existing_backfill(
+    request: Request,
     job_id: int,
     db: Session = Depends(get_db),
 ):

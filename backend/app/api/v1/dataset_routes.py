@@ -3,11 +3,12 @@ import csv
 import io
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.security import verify_api_key
+from app.core.rate_limiter import limiter
 from app.db.database import get_db
 from app.models.crawl_snapshot import CrawlSnapshot
 from app.schemas.dataset_schema import DatasetResponse
@@ -47,7 +48,9 @@ def get_filtered_datasets(
     "/",
     response_model=list[DatasetResponse],
 )
+@limiter.limit("10/minute")
 def get_all_datasets(
+    request: Request,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
     source_url: str | None = Query(default=None),
@@ -74,7 +77,9 @@ def get_all_datasets(
 
 # 2. Export saved datasets as JSON.
 @router.get("/export/json")
+@limiter.limit("10/minute")
 def export_datasets_json(
+    request: Request,
     source_url: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
@@ -100,7 +105,9 @@ def export_datasets_json(
 
 # 3. Export saved datasets as CSV.
 @router.get("/export/csv")
+@limiter.limit("10/minute")
 def export_datasets_csv(
+    request: Request,
     source_url: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
@@ -150,7 +157,9 @@ def export_datasets_csv(
     "/{snapshot_id}",
     response_model=DatasetResponse,
 )
+@limiter.limit("10/minute")
 def get_dataset(
+    request: Request,
     snapshot_id: int,
     db: Session = Depends(get_db),
 ):
